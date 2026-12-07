@@ -1,0 +1,177 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\FieldSource;
+use App\Enums\OcrStatus;
+use App\Exceptions\ApiException;
+use App\Exceptions\OcrException;
+use App\Models\Document;
+use App\Models\DocumentType;
+use App\Models\OcrProcess;
+use App\Services\Ocr\FieldExtractor;
+use App\Services\Ocr\OcrServiceInterface;
+use App\Support\ActivityLogger;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/**
+ * Orquestra: imagem original -> motor OCR -> campos sugeridos -> revisão pelo utilizador.
+ * Corre de forma síncrona (sem depender de workers). Está isolada para poder passar a Job mais tarde.
+ */
+class OcrPipeline
+{
+    public function __construct(
+        private readonly OcrServiceInterface $ocr,
+        private readonly FieldExtractor $extractor,
+        private readonly DocumentService $documents,
+    ) {}
+
+    public function run(Document $document): OcrProcess
+    {
+        if (! $document->isEditable()) {
+            throw ApiException::conflict('Este registo já foi submetido e não pode ser alterado.');
+        }
+
+        $image = $document->originalImage
+            ?? throw ApiException::conflict('Carregue a fotografia do documento antes de iniciar o reconhecimento.');
+
+        $process = OcrProcess::create([
+            'document_id' => $document->id,
+            'status' => OcrStatus::EmProcessamento,
+            'engine' => $this->ocr->name(),
+            'image_sha256' => $image->sha256,
+            'consented_at' => now(),
+            'started_at' => now(),
+        ]);
+
+        try {
+            $result = $this->ocr->recognize(Storage::disk($image->disk)->path($image->path));
+
+            $types = DocumentType::query()->where('is_active', true)->get();
+            $detected = $this->extractor->detectType($result, $types);
+            $type = $document->type ?? $detected;
+
+            $suggestions = $type ? $this->extractor->extract($result, $type->fields) : [];
+            $warnings = $this->warnings($result->averageConfidence(), $suggestions, $type, $document, $detected);
+
+            $process->update([
+                'status' => $suggestions === [] ? OcrStatus::ConcluidoComAvisos : OcrStatus::AguardaRevisao,
+                'average_confidence' => round($result->averageConfidence(), 3),
+                'duration_ms' => $result->durationMs,
+                'warnings' => $warnings ?: null,
+                'result' => $result->toArray() + [
+                    'suggested_type_id' => $detected?->id,
+                    'suggestions' => $suggestions,
+                ],
+                'finished_at' => now(),
+            ]);
+        } catch (OcrException $e) {
+            $process->update([
+                'status' => OcrStatus::Falhado,
+                'error_message' => $e->getMessage(),
+                'finished_at' => now(),
+            ]);
+        }
+
+        // Só estados e contagens; o texto lido nunca vai para o registo de actividades.
+        ActivityLogger::log('document.ocr_run', $document, [
+            'status' => $process->status->value,
+            'engine' => $process->engine,
+            'duration_ms' => $process->duration_ms,
+        ]);
+
+        return $process;
+    }
+
+    /**
+     * O utilizador confirma (e pode corrigir) os campos. Cada valor guarda a origem:
+     * "ocr" se igual à leitura automática, "manual" se foi escrito ou corrigido por ele.
+     *
+     * @param  array{document_type_id?: int|null, fields?: array<string, string|null>}  $data
+     */
+    public function accept(Document $document, OcrProcess $process, array $data): Document
+    {
+        if (! $document->isEditable()) {
+            throw ApiException::conflict('Este registo já foi submetido e não pode ser alterado.');
+        }
+
+        if (! in_array($process->status, [OcrStatus::AguardaRevisao, OcrStatus::ConcluidoComAvisos], true)) {
+            throw ApiException::conflict('Não há resultados de reconhecimento para rever.');
+        }
+
+        if ($document->originalImage?->sha256 !== $process->image_sha256) {
+            throw ApiException::conflict('A fotografia foi alterada. Execute novamente o reconhecimento.');
+        }
+
+        return DB::transaction(function () use ($document, $process, $data) {
+            if (array_key_exists('document_type_id', $data)) {
+                $document = $this->documents->update($document, ['document_type_id' => $data['document_type_id']]);
+            }
+
+            $suggestions = $process->result['suggestions'] ?? [];
+
+            foreach (($data['fields'] ?? []) as $key => $value) {
+                $value = is_string($value) ? trim($value) : $value;
+
+                if ($value === null || $value === '') {
+                    $document->fields()->where('key', $key)->delete();
+
+                    continue;
+                }
+
+                $suggested = $suggestions[$key] ?? null;
+                $fromOcr = $suggested !== null && $this->same($suggested['value'], $value);
+
+                $document->fields()->updateOrCreate(['key' => $key], [
+                    'value' => $value,
+                    'source' => $fromOcr ? FieldSource::Ocr : FieldSource::Manual,
+                    'confidence' => $fromOcr ? $suggested['confidence'] : null,
+                    'confirmed_at' => now(),
+                ]);
+            }
+
+            $process->update(['status' => OcrStatus::Concluido]);
+
+            ActivityLogger::log('document.ocr_accepted', $document, ['fields' => count($data['fields'] ?? [])]);
+
+            return $document->refresh();
+        });
+    }
+
+    private function warnings(float $average, array $suggestions, ?DocumentType $type, Document $document, ?DocumentType $detected): array
+    {
+        $threshold = (float) config('ocr.min_confidence');
+        $warnings = [];
+
+        if ($average < 0.5) {
+            $warnings[] = ['code' => 'imagem_pouco_legivel', 'message' => 'A fotografia está pouco legível. Tente uma imagem mais nítida e bem iluminada.'];
+        }
+
+        if (! $type) {
+            $warnings[] = ['code' => 'tipo_incerto', 'message' => 'Não foi possível identificar o tipo de documento. Seleccione-o manualmente.'];
+        } elseif (! $document->type && $detected) {
+            $warnings[] = ['code' => 'tipo_sugerido', 'message' => "Tipo de documento sugerido: {$detected->name}. Confirme se está correcto."];
+        }
+
+        foreach ($type?->fields ?? [] as $field) {
+            $suggestion = $suggestions[$field->key] ?? null;
+
+            if (! $suggestion && $field->is_required) {
+                $warnings[] = ['code' => 'campo_em_falta', 'field' => $field->key, 'message' => "Não foi possível ler «{$field->label}». Preencha-o manualmente."];
+            } elseif ($suggestion && $suggestion['confidence'] < $threshold) {
+                $warnings[] = ['code' => 'baixa_confianca', 'field' => $field->key, 'message' => "Confirme «{$field->label}»: a leitura é pouco segura."];
+            }
+        }
+
+        return $warnings;
+    }
+
+    private function same(string $a, string $b): bool
+    {
+        $norm = fn (string $s) => preg_replace('/[^a-z0-9]/', '', Str::lower(Str::ascii($s)));
+
+        return $norm($a) === $norm($b);
+    }
+}
