@@ -36,6 +36,7 @@ Route::prefix('v1')->group(function () {
     Route::prefix('public')->middleware('throttle:60,1')->group(function () {
         Route::get('found', [PublicDocumentController::class, 'foundIndex']);
         Route::get('found/{code}', [PublicDocumentController::class, 'foundShow']);
+        Route::get('found/{code}/image', [PublicDocumentController::class, 'foundImage']);
         Route::get('lost', [PublicDocumentController::class, 'lostIndex']);
     });
 

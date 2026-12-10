@@ -67,6 +67,12 @@ class Document extends Model
         return $this->hasOne(DocumentImage::class)->where('variant', 'original');
     }
 
+    /** Versão pública da fotografia: dados ocultados e restante imagem pixelada. */
+    public function publicImage(): HasOne
+    {
+        return $this->hasOne(DocumentImage::class)->where('variant', 'public');
+    }
+
     public function scopePubliclyVisible(Builder $query): Builder
     {
         return $query->whereIn('status', array_map(fn (DocumentStatus $s) => $s->value, DocumentStatus::publiclyVisible()));

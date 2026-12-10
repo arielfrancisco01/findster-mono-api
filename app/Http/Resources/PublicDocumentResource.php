@@ -27,8 +27,10 @@ class PublicDocumentResource extends JsonResource
             'landmark' => $this->landmark,
             'description' => $this->description,
             'masked_name' => $this->maskedName(),
-            // Preenchido na Fase 5, quando existir uma imagem derivada com os dados ocultados.
-            'public_image_url' => null,
+            // Imagem derivada (dados ocultados e restante pixelado), servida pelo backend. Null se não existir.
+            'public_image_url' => $this->publicImage
+                ? url("/api/v1/public/found/{$this->public_code}/image")
+                : null,
         ];
     }
 }

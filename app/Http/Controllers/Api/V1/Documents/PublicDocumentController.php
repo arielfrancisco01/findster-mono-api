@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Documents;
 
 use App\Enums\DocumentKind;
+use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PublicDocumentResource;
 use App\Models\Document;
@@ -12,6 +13,7 @@ use App\Support\Paginated;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class PublicDocumentController extends Controller
 {
@@ -31,6 +33,21 @@ class PublicDocumentController extends Controller
 
         return ApiResponse::success('Registo obtido com sucesso.', [
             'document' => (new PublicDocumentResource($document))->resolve(),
+        ]);
+    }
+
+    /** Entrega a imagem pública (já com os dados ocultados). A original nunca passa por aqui. */
+    public function foundImage(string $code)
+    {
+        $document = $this->baseQuery(DocumentKind::Found)->where('public_code', $code)->firstOrFail();
+
+        $image = $document->publicImage
+            ?? throw ApiException::notFound('Este registo não tem imagem pública.');
+
+        return Storage::disk($image->disk)->response($image->path, null, [
+            'Content-Type' => 'image/jpeg',
+            'Cache-Control' => 'public, max-age=300',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -71,6 +88,6 @@ class PublicDocumentController extends Controller
             ->where('kind', $kind)
             ->publiclyVisible()
             // Só o nome é carregado (para o mascarar); números e restantes campos não saem da base de dados.
-            ->with(['type', 'municipality', 'fields' => fn ($q) => $q->where('key', DocumentField::NAME_KEY)]);
+            ->with(['type', 'municipality', 'publicImage', 'fields' => fn ($q) => $q->where('key', DocumentField::NAME_KEY)]);
     }
 }

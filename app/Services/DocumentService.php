@@ -20,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 class DocumentService
 {
+    public function __construct(private readonly PublicImageService $publicImages) {}
+
     public function createDraft(User $user, array $data): Document
     {
         return DB::transaction(function () use ($user, $data) {
@@ -98,6 +100,9 @@ class DocumentService
             $disk
         );
 
+        // A versão pública pertence à fotografia anterior: deixa de ser válida.
+        $this->publicImages->discard($document);
+
         $image = $document->images()->updateOrCreate(['variant' => 'original'], [
             'disk' => $disk,
             'path' => $path,
@@ -122,20 +127,25 @@ class DocumentService
         $document->load(['type.fields', 'fields', 'originalImage']);
         $this->assertComplete($document);
 
-        return DB::transaction(function () use ($document) {
-            $document->submitted_at = now();
+        // Achados: só publicam sozinhos se a imagem pública (dados ocultados) for gerada com segurança.
+        // Se não for possível, ficam em verificação. Perdidos não têm imagem pública.
+        $publicImage = $document->kind === DocumentKind::Found
+            ? $this->publicImages->generate($document)
+            : null;
 
-            // Perdidos não têm imagem pública, por isso publicam logo.
-            // Achados só publicam quando existir uma imagem pública com os dados ocultados (Fase 5).
-            $target = $document->kind === DocumentKind::Lost
-                ? DocumentStatus::Publicado
-                : DocumentStatus::EmVerificacao;
+        $target = ($document->kind === DocumentKind::Lost || $publicImage)
+            ? DocumentStatus::Publicado
+            : DocumentStatus::EmVerificacao;
+
+        return DB::transaction(function () use ($document, $target, $publicImage) {
+            $document->submitted_at = now();
 
             $document->transitionTo($target);
 
             ActivityLogger::log('document.submitted', $document, [
                 'kind' => $document->kind->value,
                 'status' => $target->value,
+                'public_image' => $publicImage !== null,
             ]);
 
             return $document;
