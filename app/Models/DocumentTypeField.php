@@ -9,7 +9,7 @@ class DocumentTypeField extends Model
     protected $fillable = [
         'document_type_id', 'key', 'label', 'kind',
         'is_required', 'is_identifier', 'is_sensitive', 'sort_order',
-        'ocr_labels', 'ocr_pattern',
+        'ocr_labels', 'ocr_pattern', 'ocr_max_lines',
     ];
 
     protected function casts(): array

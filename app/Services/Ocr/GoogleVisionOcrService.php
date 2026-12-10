@@ -23,17 +23,14 @@ class GoogleVisionOcrService implements OcrServiceInterface
     public function recognize(string $absolutePath): OcrResult
     {
         $cfg = config('ocr.drivers.google');
-
-        if (blank($cfg['key'])) {
-            throw new OcrException('O reconhecimento automático não está configurado.');
-        }
+        $headers = $this->authHeaders($cfg);
 
         $start = hrtime(true);
 
         try {
             $response = Http::timeout($cfg['timeout'])
                 ->acceptJson()
-                ->withHeaders(['X-Goog-Api-Key' => $cfg['key']]) // cabeçalho: a chave não aparece em URLs nem logs
+                ->withHeaders($headers) // credenciais em cabeçalhos: nunca aparecem em URLs nem logs
                 ->post(self::ENDPOINT, ['requests' => [[
                     'image' => ['content' => base64_encode((string) file_get_contents($absolutePath))],
                     'features' => [['type' => 'DOCUMENT_TEXT_DETECTION']],
@@ -45,13 +42,33 @@ class GoogleVisionOcrService implements OcrServiceInterface
         }
 
         if ($response->failed()) {
-            Log::warning('ocr.google_failed', ['status' => $response->status()]);
+            Log::warning('ocr.google_failed', [
+                'status' => $response->status(),
+                'google_status' => $response->json('error.status'),
+                'reason' => $response->json('error.details.0.reason'),
+                'activation_url' => $response->json('error.details.0.metadata.activationUrl'),
+                'message' => mb_substr((string) $response->json('error.message'), 0, 300),
+            ]);
             throw new OcrException('O serviço de reconhecimento não está disponível neste momento.');
         }
 
         $words = self::parseResponse($response->json() ?? []);
 
         return OcrResult::fromWords($this->name(), $words, (int) ((hrtime(true) - $start) / 1_000_000));
+    }
+
+    /** Conta de serviço (recomendado) ou chave de API. */
+    private function authHeaders(array $cfg): array
+    {
+        if (filled($cfg['credentials'] ?? null)) {
+            return ['Authorization' => 'Bearer ' . GoogleServiceAccount::accessToken($cfg['credentials'])];
+        }
+
+        if (filled($cfg['key'] ?? null)) {
+            return ['X-Goog-Api-Key' => $cfg['key']];
+        }
+
+        throw new OcrException('O reconhecimento automático não está configurado.');
     }
 
     /** Extrai palavras, confiança e caixas da resposta da Google. */
@@ -70,10 +87,10 @@ class GoogleVisionOcrService implements OcrServiceInterface
             foreach ($page['blocks'] ?? [] as $block) {
                 foreach ($block['paragraphs'] ?? [] as $paragraph) {
                     foreach ($paragraph['words'] ?? [] as $word) {
-                        $text = implode('', array_map(fn ($s) => $s['text'] ?? '', $word['symbols'] ?? []));
+                        $text = implode('', array_map(fn($s) => $s['text'] ?? '', $word['symbols'] ?? []));
                         $vertices = $word['boundingBox']['vertices'] ?? [];
-                        $xs = array_map(fn ($v) => $v['x'] ?? 0, $vertices) ?: [0];
-                        $ys = array_map(fn ($v) => $v['y'] ?? 0, $vertices) ?: [0];
+                        $xs = array_map(fn($v) => $v['x'] ?? 0, $vertices) ?: [0];
+                        $ys = array_map(fn($v) => $v['y'] ?? 0, $vertices) ?: [0];
 
                         $words[] = [
                             'text' => $text,

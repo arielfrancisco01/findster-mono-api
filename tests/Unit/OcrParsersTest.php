@@ -6,7 +6,7 @@ use App\Exceptions\OcrException;
 use App\Services\Ocr\GoogleVisionOcrService;
 use App\Services\Ocr\OcrResult;
 use App\Services\Ocr\TesseractOcrService;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 class OcrParsersTest extends TestCase
 {
@@ -28,11 +28,48 @@ class OcrParsersTest extends TestCase
 
     public function test_resposta_da_google_e_convertida_em_palavras(): void
     {
-        $json = ['responses' => [['fullTextAnnotation' => ['pages' => [['blocks' => [['paragraphs' => [['words' => [[
-            'confidence' => 0.98,
-            'boundingBox' => ['vertices' => [['x' => 10, 'y' => 20], ['x' => 110, 'y' => 20], ['x' => 110, 'y' => 60], ['x' => 10, 'y' => 60]]],
-            'symbols' => [['text' => 'N'], ['text' => '.'], ['text' => 'º']],
-        ]]]]]]]]]]];
+        
+        $json = ['responses' =>
+                    [
+                        ['fullTextAnnotation' =>
+                            ['pages' => 
+                                [
+                                    ['blocks' => 
+                                        [
+                                            ['paragraphs' => 
+                                                [
+                                                    ['words' => 
+                                                        [
+                                                            [
+                                                                'confidence' => 0.98,
+                                                                'boundingBox' => 
+                                                                    [
+                                                                        'vertices' => 
+                                                                            [
+                                                                                ['x' => 10, 'y' => 20],
+                                                                                ['x' => 110, 'y' => 20],
+                                                                                ['x' => 110, 'y' => 60],
+                                                                                ['x' => 10, 'y' => 60]
+                                                                            ]
+                                                                    ],
+                                                                'symbols' =>
+                                                                    [
+                                                                        ['text' => 'N'],
+                                                                        ['text' => '.'],
+                                                                        ['text' => 'º']
+                                                                    ],
+                                                            ],
+                                                        ],
+                                                    ],
+                                                ],
+                                            ],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                ];
 
         $words = GoogleVisionOcrService::parseResponse($json);
 
@@ -71,5 +108,14 @@ class OcrParsersTest extends TestCase
 
         $this->assertSame('', $result->text);
         $this->assertSame(0.0, $result->averageConfidence());
+    }
+
+    public function test_deteta_se_a_saida_do_tesseract_e_tsv(): void
+    {
+        $this->assertTrue(TesseractOcrService::hasTsvHeader("level\tpage_num\tblock_num\n1\t1"));
+        $this->assertTrue(TesseractOcrService::hasTsvHeader("\xEF\xBB\xBFlevel\tpage_num"));
+        // Texto simples (o que sai quando a configuração "tsv" não é encontrada).
+        $this->assertFalse(TesseractOcrService::hasTsvHeader("REPÚBLICA DE ANGOLA\n\nBILHETE DE IDENTIDADE"));
+        $this->assertFalse(TesseractOcrService::hasTsvHeader(''));
     }
 }

@@ -8,7 +8,10 @@ class UploadImageRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $document = $this->route('document');
+
+        // A permissão é verificada ANTES da validação: quem não é o dono recebe sempre 403.
+        return $document !== null && ($this->user()?->can('update', $document) ?? false);
     }
 
     public function rules(): array

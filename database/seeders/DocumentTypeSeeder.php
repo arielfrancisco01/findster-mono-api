@@ -12,13 +12,17 @@ class DocumentTypeSeeder extends Seeder
         $nome = [
             'key' => 'nome', 'label' => 'Nome completo', 'kind' => 'text', 'required' => true,
             'labels' => ['nome completo', 'nome', 'name'],
+            'max_lines' => 3, // o nome pode vir repartido por 2 ou 3 linhas
         ];
         $numero = [
             'key' => 'numero', 'label' => 'Número do documento', 'kind' => 'text', 'identifier' => true,
             'labels' => ['numero do documento', 'numero', 'n o', 'no'],
         ];
         // Formato do BI angolano: 9 dígitos + 2 letras + 3 dígitos. A CONFIRMAR com documentos reais.
-        $numeroBi = $numero + ['pattern' => '/\d{9}[A-Z]{2}\d{3}/'];
+        $numeroBi = array_merge($numero, [
+            'labels' => array_merge(['bilhete de identidade n o'], $numero['labels']),
+            'pattern' => '/\d{9}[A-Z]{2}\d{3}/',
+        ]);
 
         $types = [
             [
@@ -27,7 +31,7 @@ class DocumentTypeSeeder extends Seeder
                 'fields' => [
                     $nome, $numeroBi,
                     ['key' => 'data_nascimento', 'label' => 'Data de nascimento', 'kind' => 'date', 'labels' => ['data de nascimento', 'data nasc', 'nascimento', 'nascido em']],
-                    ['key' => 'filiacao', 'label' => 'Filiação', 'kind' => 'text', 'labels' => ['filiacao', 'filho de']],
+                    ['key' => 'filiacao', 'label' => 'Filiação', 'kind' => 'text', 'labels' => ['filiacao', 'filho de'], 'max_lines' => 6],
                 ],
                 'questions' => [
                     'Em que data nasceu o titular?',
@@ -121,6 +125,7 @@ class DocumentTypeSeeder extends Seeder
                     'sort_order' => $i + 1,
                     'ocr_labels' => $field['labels'] ?? [],
                     'ocr_pattern' => $field['pattern'] ?? null,
+                    'ocr_max_lines' => $field['max_lines'] ?? 1,
                 ]);
             }
 

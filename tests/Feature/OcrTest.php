@@ -153,7 +153,10 @@ class OcrTest extends TestCase
 
         DB::table('document_images')->update(['sha256' => str_repeat('a', 64)]);
 
-        $this->postJson("/api/v1/documents/{$code}/ocr/accept", ['fields' => ['nome' => 'Ana Bengui']])
+        $this->postJson("/api/v1/documents/{$code}/ocr/accept", [
+            'document_type_id' => DocumentType::where('slug', 'bilhete_identidade')->value('id'),
+            'fields' => ['nome' => 'Ana Bengui'],
+        ])
             ->assertStatus(409)
             ->assertJsonPath('message', 'A fotografia foi alterada. Execute novamente o reconhecimento.');
     }

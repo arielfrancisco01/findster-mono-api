@@ -9,7 +9,12 @@ use Throwable;
 
 /**
  * Tesseract executado como programa externo (sem shell: argumentos separados, sem injecção de comandos).
- * Requer o Tesseract instalado na máquina e o idioma português (por.traineddata).
+ * Requer o Tesseract instalado e o idioma português (por.traineddata).
+ *
+ * Faz duas leituras da mesma imagem e junta-as (ver WordMerger):
+ *   1. normal;
+ *   2. com binarização adaptativa Sauvola, que lê bem texto sobre fundos com gradientes, brilho e
+ *      padrões de segurança (típico dos BI). Se a versão do Tesseract não a suportar, é ignorada.
  */
 class TesseractOcrService implements OcrServiceInterface
 {
@@ -23,8 +28,40 @@ class TesseractOcrService implements OcrServiceInterface
         $cfg = config('ocr.drivers.tesseract');
         $start = hrtime(true);
 
+        $passes = [[]];
+        if ($cfg['multi_pass']) {
+            $passes[] = ['-c', 'thresholding_method=2', '--dpi', '300'];
+        }
+
+        $results = [];
+
+        foreach ($passes as $index => $extra) {
+            try {
+                $results[] = $this->runPass($absolutePath, $cfg, $extra);
+            } catch (OcrException $e) {
+                if ($index === 0) {
+                    throw $e; // a leitura principal é obrigatória
+                }
+
+                Log::info('ocr.tesseract_extra_pass_skipped');
+            }
+        }
+
+        $words = WordMerger::merge($results, (float) config('ocr.min_word_confidence'));
+
+        return OcrResult::fromWords($this->name(), $words, (int) ((hrtime(true) - $start) / 1_000_000));
+    }
+
+    private function runPass(string $path, array $cfg, array $extra): array
+    {
+        // tessedit_create_tsv=1 devolve o TSV sem depender do ficheiro de configuração "tsv" da instalação.
+        $command = array_merge(
+            [$cfg['binary'], $path, 'stdout', '-l', $cfg['lang'], '--oem', '1', '--psm', (string) $cfg['psm'], '-c', 'tessedit_create_tsv=1'],
+            $extra
+        );
+
         $process = new Process(
-            [$cfg['binary'], $absolutePath, 'stdout', '-l', $cfg['lang'], '--oem', '1', '--psm', (string) $cfg['psm'], 'tsv'],
+            $command,
             null,
             array_filter(['TESSDATA_PREFIX' => $cfg['tessdata'] ?: null]) ?: null,
             null,
@@ -47,9 +84,19 @@ class TesseractOcrService implements OcrServiceInterface
             throw new OcrException('O motor de reconhecimento não está disponível neste momento.');
         }
 
-        $words = self::parseTsv($process->getOutput());
+        $output = $process->getOutput();
 
-        return OcrResult::fromWords($this->name(), $words, (int) ((hrtime(true) - $start) / 1_000_000));
+        if (! self::hasTsvHeader($output)) {
+            Log::warning('ocr.tesseract_unexpected_output', ['stderr' => mb_substr($process->getErrorOutput(), 0, 200)]);
+            throw new OcrException('O motor de reconhecimento devolveu um formato inesperado.');
+        }
+
+        return self::parseTsv($output);
+    }
+
+    public static function hasTsvHeader(string $output): bool
+    {
+        return str_starts_with(ltrim($output, "\xEF\xBB\xBF \r\n"), "level\t");
     }
 
     /** Converte a saída TSV do Tesseract em palavras com caixa e confiança (0 a 1). */

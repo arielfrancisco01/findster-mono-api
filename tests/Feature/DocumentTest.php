@@ -246,12 +246,12 @@ class DocumentTest extends TestCase
         $code = $this->createDraft('found');
         $headers = ['Accept' => 'application/json'];
 
-        $this->post("/api/v1/documents/{$code}/image", ['image' => $this->png('a.png')], $headers)->assertCreated();
+        $this->post("/api/v1/documents/{$code}/image", ['image' => $this->png('foto-original-titular.png')], $headers)->assertCreated();
         $first = DB::table('document_images')->value('path');
         Storage::disk('local')->assertExists($first);
-        $this->assertStringNotContainsString('a.png', $first);
+        $this->assertStringNotContainsString('foto-original-titular', $first);
 
-        $this->post("/api/v1/documents/{$code}/image", ['image' => $this->png('b.png')], $headers)->assertCreated();
+        $this->post("/api/v1/documents/{$code}/image", ['image' => $this->png('segunda-foto.png')], $headers)->assertCreated();
         $second = DB::table('document_images')->value('path');
 
         $this->assertNotSame($first, $second);
