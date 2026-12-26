@@ -9,8 +9,9 @@ use App\Exceptions\OcrException;
 use App\Models\Document;
 use App\Models\DocumentType;
 use App\Models\OcrProcess;
-use App\Services\Ocr\FieldExtractor;
+use App\Services\Ocr\DocumentReader;
 use App\Services\Ocr\OcrServiceInterface;
+use App\Services\Ocr\TypeResolution;
 use App\Support\ActivityLogger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -24,7 +25,7 @@ class OcrPipeline
 {
     public function __construct(
         private readonly OcrServiceInterface $ocr,
-        private readonly FieldExtractor $extractor,
+        private readonly DocumentReader $reader,
         private readonly DocumentService $documents,
     ) {}
 
@@ -47,14 +48,11 @@ class OcrPipeline
         ]);
 
         try {
-            $result = $this->ocr->recognize(Storage::disk($image->disk)->path($image->path));
+            // 1.º andar: validar o tipo; 2.º andar: extrair os dados desse tipo (ver DocumentReader).
+            $read = $this->reader->read(Storage::disk($image->disk)->path($image->path), $document->type);
+            [$result, $detection, $resolution, $rotation, $suggestions] = [$read->result, $read->detection, $read->resolution, $read->rotation, $read->suggestions];
 
-            $types = DocumentType::query()->where('is_active', true)->get();
-            $detected = $this->extractor->detectType($result, $types);
-            $type = $document->type ?? $detected;
-
-            $suggestions = $type ? $this->extractor->extract($result, $type->fields) : [];
-            $warnings = $this->warnings($result->averageConfidence(), $suggestions, $type, $document, $detected);
+            $warnings = $this->warnings($result->averageConfidence(), $suggestions, $resolution, $document, $rotation);
 
             $process->update([
                 'status' => $suggestions === [] ? OcrStatus::ConcluidoComAvisos : OcrStatus::AguardaRevisao,
@@ -62,7 +60,10 @@ class OcrPipeline
                 'duration_ms' => $result->durationMs,
                 'warnings' => $warnings ?: null,
                 'result' => $result->toArray() + [
-                    'suggested_type_id' => $detected?->id,
+                    'suggested_type_id' => $resolution->suggested?->id ?? $detection->primary()?->id,
+                    'type_status' => $resolution->status,
+                    'candidate_type_ids' => array_map(fn (DocumentType $t) => $t->id, $resolution->candidates),
+                    'rotation' => $rotation,
                     'suggestions' => $suggestions,
                 ],
                 'finished_at' => now(),
@@ -124,8 +125,9 @@ class OcrPipeline
                 $suggested = $suggestions[$key] ?? null;
                 $fromOcr = $suggested !== null && $this->same($suggested['value'], $value);
 
+                // O número é validado pelo formato do tipo e guardado na forma canónica.
                 $document->fields()->updateOrCreate(['key' => $key], [
-                    'value' => $value,
+                    'value' => $this->documents->canonicalFieldValue($document, $key, $value),
                     'source' => $fromOcr ? FieldSource::Ocr : FieldSource::Manual,
                     'confidence' => $fromOcr ? $suggested['confidence'] : null,
                     'confirmed_at' => now(),
@@ -140,7 +142,7 @@ class OcrPipeline
         });
     }
 
-    private function warnings(float $average, array $suggestions, ?DocumentType $type, Document $document, ?DocumentType $detected): array
+    private function warnings(float $average, array $suggestions, TypeResolution $resolution, Document $document, int $rotation): array
     {
         $threshold = (float) config('ocr.min_confidence');
         $warnings = [];
@@ -149,13 +151,23 @@ class OcrPipeline
             $warnings[] = ['code' => 'imagem_pouco_legivel', 'message' => 'A fotografia está pouco legível. Tente uma imagem mais nítida e bem iluminada.'];
         }
 
-        if (! $type) {
-            $warnings[] = ['code' => 'tipo_incerto', 'message' => 'Não foi possível identificar o tipo de documento. Seleccione-o manualmente.'];
-        } elseif (! $document->type && $detected) {
-            $warnings[] = ['code' => 'tipo_sugerido', 'message' => "Tipo de documento sugerido: {$detected->name}. Confirme se está correcto."];
+        if ($rotation !== 0) {
+            $warnings[] = ['code' => 'imagem_rodada', 'message' => 'A fotografia estava virada: foi rodada para a leitura. Da próxima vez tire-a com o documento na posição normal.'];
         }
 
-        foreach ($type?->fields ?? [] as $field) {
+        $selected = $document->type?->name;
+        $suggested = $resolution->suggested?->name;
+
+        $warnings = array_merge($warnings, match ($resolution->status) {
+            TypeResolution::DIFFERENT => [['code' => 'tipo_diferente', 'message' => "A fotografia parece ser de «{$suggested}», mas escolheu «{$selected}». Corrija o tipo de documento ou tire outra fotografia."]],
+            TypeResolution::UNCONFIRMED => [['code' => 'tipo_nao_confirmado', 'message' => "Não conseguimos confirmar que a fotografia é de «{$selected}». Tire outra fotografia, de frente, bem iluminada e sem reflexos, ou preencha os dados manualmente."]],
+            TypeResolution::SEVERAL => [['code' => 'varios_documentos', 'message' => 'Encontrámos mais de um documento na fotografia ('.implode(', ', array_map(fn (DocumentType $t) => $t->name, $resolution->candidates)).'). Escolha o tipo que pretende registar.']],
+            TypeResolution::UNRECOGNISED => [['code' => 'tipo_nao_reconhecido', 'message' => 'Não foi possível identificar o documento. Tire outra fotografia ou seleccione o tipo manualmente.']],
+            TypeResolution::SUGGESTED => [['code' => 'tipo_sugerido', 'message' => "Tipo de documento sugerido: {$suggested}. Confirme se está correcto."]],
+            default => [],
+        });
+
+        foreach ($resolution->type?->fields ?? [] as $field) {
             $suggestion = $suggestions[$field->key] ?? null;
 
             if (! $suggestion && $field->is_required) {

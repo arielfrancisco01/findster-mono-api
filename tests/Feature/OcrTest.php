@@ -83,11 +83,12 @@ class OcrTest extends TestCase
             ->assertJsonPath('data.process.status', 'aguarda_revisao')
             ->assertJsonPath('data.process.engine', 'fake')
             ->assertJsonPath('data.process.suggested_type.slug', 'bilhete_identidade')
-            ->assertJsonCount(4, 'data.process.suggestions')
+            // Só os dados comuns à frente de todos os documentos: nome e número (a leitura tem mais, mas não interessa).
+            ->assertJsonCount(2, 'data.process.suggestions')
             ->assertJsonPath('data.process.suggestions.0.key', 'nome')
             ->assertJsonPath('data.process.suggestions.0.value', 'Teresa Domingas Mukuaxi')
-            ->assertJsonPath('data.process.suggestions.1.value', '004872913LA042')
-            ->assertJsonPath('data.process.suggestions.2.value', '1991-03-12');
+            ->assertJsonPath('data.process.suggestions.1.key', 'numero')
+            ->assertJsonPath('data.process.suggestions.1.value', '004872913LA042');
 
         // A leitura automática não grava campos nem altera o estado do documento.
         $this->assertDatabaseCount('document_fields', 0);
@@ -119,7 +120,6 @@ class OcrTest extends TestCase
             'fields' => [
                 'nome' => 'Teresa D. Mukuaxi',          // corrigido pelo utilizador
                 'numero' => '004872913LA042',           // igual à leitura
-                'data_nascimento' => '1991-03-12',      // igual à leitura
             ],
         ])->assertOk()->assertJsonPath('data.document.type.slug', 'bilhete_identidade');
 
@@ -139,10 +139,17 @@ class OcrTest extends TestCase
         $typeId = DocumentType::where('slug', 'bilhete_identidade')->value('id');
         $this->postJson("/api/v1/documents/{$code}/ocr", ['consent' => true])->assertOk();
 
+        // Campo que o tipo não tem.
         $this->postJson("/api/v1/documents/{$code}/ocr/accept", [
             'document_type_id' => $typeId,
-            'fields' => ['inexistente' => 'x', 'data_nascimento' => '31/02/1990'],
-        ])->assertUnprocessable()->assertJsonValidationErrors(['fields.inexistente', 'fields.data_nascimento']);
+            'fields' => ['inexistente' => 'x'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('fields.inexistente');
+
+        // Número fora do formato do tipo.
+        $this->postJson("/api/v1/documents/{$code}/ocr/accept", [
+            'document_type_id' => $typeId,
+            'fields' => ['nome' => 'Ana Bengui', 'numero' => '123'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('fields.numero');
     }
 
     public function test_resultado_de_fotografia_substituida_nao_pode_ser_confirmado(): void

@@ -26,4 +26,9 @@ class DocumentType extends Model
     {
         return $this->hasMany(DocumentTypeQuestion::class)->orderBy('sort_order');
     }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(Document::class);
+    }
 }

@@ -3,6 +3,7 @@
 namespace App\Services\Ocr;
 
 use App\Models\DocumentType;
+use App\Models\DocumentTypeField;
 use Illuminate\Support\Str;
 
 /**
@@ -25,16 +26,19 @@ class FieldExtractor
     private const LINE_GAP = 2.2;
 
     /**
-     * @param  iterable<\App\Models\DocumentTypeField>  $fields
+     * @param  iterable<DocumentTypeField>  $fields
+     * @param  list<string>  $stopLabels  rótulos de dados que NÃO se extraem mas que marcam onde um valor termina
+     *                                    (ex.: «Filiação» num BI, para o nome não a engolir)
      * @return array<string, array{label: string, value: string, confidence: float}>
      */
-    public function extract(OcrResult $ocr, iterable $fields): array
+    public function extract(OcrResult $ocr, iterable $fields, array $stopLabels = []): array
     {
         $fields = collect($fields);
         $medianHeight = $this->medianHeight($ocr);
 
         $allLabels = $fields
             ->flatMap(fn ($f) => $f->ocr_labels ?? [])
+            ->concat($stopLabels)
             ->map(fn ($l) => $this->compact($l))
             ->filter()
             ->unique()
@@ -120,8 +124,10 @@ class FieldExtractor
                 for ($k = $i + 1; $k < count($lines) && count($parts) < $maxLines; $k++) {
                     $next = $lines[$k];
 
+                    // A distância máxima entre linhas do mesmo valor mede-se pelo tamanho do texto dessa linha:
+                    // o valor impresso costuma ser maior que as etiquetas pequenas que dominam a mediana.
                     if ($this->isLabelLine($next['words'], $allLabels)
-                        || $next['box'][1] - $previousTop > self::LINE_GAP * $medianHeight) {
+                        || $next['box'][1] - $previousTop > self::LINE_GAP * max($medianHeight, (float) $next['box'][3])) {
                         break;
                     }
 
@@ -276,7 +282,7 @@ class FieldExtractor
     /** "TERESA MUKUAXI E ANA" -> "Teresa Mukuaxi e Ana" (quando a maior parte vem em maiúsculas). */
     private function tidy(string $text): string
     {
-        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text), " \t,.;:-");
         $letters = (string) preg_replace('/[^\p{L}]/u', '', $text);
         $length = mb_strlen($letters);
 

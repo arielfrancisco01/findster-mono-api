@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api\V1\Meta;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\CollectionPointResource;
+use App\Models\CollectionPoint;
 use App\Models\DocumentType;
 use App\Models\Municipality;
 use App\Support\ApiResponse;
+use App\Support\DocumentNumber;
 use Illuminate\Http\JsonResponse;
 
 class MetaController extends Controller
@@ -21,6 +24,11 @@ class MetaController extends Controller
                 'id' => $type->id,
                 'slug' => $type->slug,
                 'name' => $type->name,
+                // Para a interface mostrar o exemplo e validar o número. O padrão aplica-se ao valor em
+                // maiúsculas e sem espaços nem hífenes.
+                'number_format' => (fn (array $f) => [
+                    'example' => $f['example'], 'hint' => $f['hint'], 'pattern' => $f['pattern'], 'hyphen' => $f['hyphen'],
+                ])(DocumentNumber::format($type)),
                 'fields' => $type->fields->map(fn ($f) => [
                     'key' => $f->key,
                     'label' => $f->label,
@@ -44,5 +52,15 @@ class MetaController extends Controller
             ->all();
 
         return ApiResponse::success('Municípios obtidos com sucesso.', ['municipalities' => $items]);
+    }
+
+    /** Onde se levantam os documentos devolvidos (só os pontos activos). */
+    public function collectionPoints(): JsonResponse
+    {
+        $points = CollectionPoint::query()->where('is_active', true)->with('municipality')->orderBy('name')->get();
+
+        return ApiResponse::success('Pontos de recolha obtidos com sucesso.', [
+            'collection_points' => CollectionPointResource::collection($points)->resolve(),
+        ]);
     }
 }

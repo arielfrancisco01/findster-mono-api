@@ -5,22 +5,29 @@ namespace App\Services;
 use App\Enums\DocumentKind;
 use App\Enums\DocumentStatus;
 use App\Enums\FieldSource;
+use App\Events\DocumentNeedsReview;
 use App\Exceptions\ApiException;
 use App\Models\Document;
 use App\Models\DocumentImage;
 use App\Models\User;
+use App\Services\Matching\MatchingService;
 use App\Support\ActivityLogger;
 use App\Support\DescriptionGuard;
+use App\Support\DocumentNumber;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class DocumentService
 {
-    public function __construct(private readonly PublicImageService $publicImages) {}
+    public function __construct(
+        private readonly PublicImageService $publicImages,
+        private readonly MatchingService $matching,
+    ) {}
 
     public function createDraft(User $user, array $data): Document
     {
@@ -69,7 +76,7 @@ class DocumentService
                 }
 
                 $document->fields()->updateOrCreate(['key' => $key], [
-                    'value' => $value,
+                    'value' => $this->canonicalFieldValue($document, $key, $value),
                     'source' => FieldSource::Manual,
                     'confidence' => null,
                     'confirmed_at' => now(),
@@ -78,6 +85,23 @@ class DocumentService
 
             return $document->refresh();
         });
+    }
+
+    /**
+     * O número do documento é validado pelo formato do tipo e guardado na forma canónica
+     * (maiúsculas, sem espaços; carta de condução com hífen). Outros campos passam como estão.
+     */
+    public function canonicalFieldValue(Document $document, string $key, mixed $value): mixed
+    {
+        $document->loadMissing('type.fields');
+        $type = $document->type;
+        $field = $type?->fields->firstWhere('key', $key);
+
+        if ($field === null || ! $field->is_identifier || ! is_string($value)) {
+            return $value;
+        }
+
+        return DocumentNumber::canonicalOrFail($type, $value, "fields.{$key}");
     }
 
     public function attachImage(Document $document, UploadedFile $file): DocumentImage
@@ -137,7 +161,7 @@ class DocumentService
             ? DocumentStatus::Publicado
             : DocumentStatus::EmVerificacao;
 
-        return DB::transaction(function () use ($document, $target, $publicImage) {
+        $submitted = DB::transaction(function () use ($document, $target, $publicImage) {
             $document->submitted_at = now();
 
             $document->transitionTo($target);
@@ -150,6 +174,35 @@ class DocumentService
 
             return $document;
         });
+
+        $this->findMatches($submitted);
+
+        // Um achado que não publicou sozinho fica à espera da equipa.
+        if ($submitted->status === DocumentStatus::EmVerificacao) {
+            event(new DocumentNeedsReview($submitted));
+        }
+
+        return $submitted;
+    }
+
+    /**
+     * Procura correspondências quando o registo fica publicado: ao submeter (perdidos, e achados cuja imagem
+     * pública foi gerada) e quando um achado em verificação for aprovado (Fase 8 deve chamar isto).
+     * Uma falha aqui nunca impede a submissão.
+     */
+    public function findMatches(Document $document): void
+    {
+        if ($document->status !== DocumentStatus::Publicado) {
+            return;
+        }
+
+        try {
+            $this->matching->run($document);
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        $document->refresh();
     }
 
     public function delete(Document $document): void
@@ -179,21 +232,23 @@ class DocumentService
     private function assertComplete(Document $document): void
     {
         $errors = [];
-        $dateLabel = $document->kind === DocumentKind::Found
-            ? 'a data em que o documento foi encontrado'
-            : 'a data aproximada da perda';
 
         if (! $document->document_type_id) {
             $errors['document_type_id'][] = 'Seleccione o tipo de documento.';
         }
-        if (! $document->event_date) {
-            $errors['event_date'][] = "Indique {$dateLabel}.";
-        }
-        if (! $document->municipality_id) {
-            $errors['municipality_id'][] = 'Seleccione o município.';
-        }
-        if (blank($document->neighbourhood)) {
-            $errors['neighbourhood'][] = 'Indique o bairro ou zona.';
+
+        // Num achado sabe-se onde e quando; num perdido só são obrigatórios o tipo, o nome e o número
+        // (data e zona são opcionais: quem perdeu o documento pode não saber).
+        if ($document->kind === DocumentKind::Found) {
+            if (! $document->event_date) {
+                $errors['event_date'][] = 'Indique a data em que o documento foi encontrado.';
+            }
+            if (! $document->municipality_id) {
+                $errors['municipality_id'][] = 'Seleccione o município.';
+            }
+            if (blank($document->neighbourhood)) {
+                $errors['neighbourhood'][] = 'Indique o bairro ou zona.';
+            }
         }
         if ($document->kind === DocumentKind::Found && ! $document->originalImage) {
             $errors['image'][] = 'A fotografia do documento encontrado é obrigatória.';

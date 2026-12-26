@@ -2,13 +2,15 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\DocumentStatus;
+use App\Models\Document;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Vista completa, só para o dono do registo e para a equipa. Inclui os valores dos campos.
  *
- * @mixin \App\Models\Document
+ * @mixin Document
  */
 class DocumentResource extends JsonResource
 {
@@ -36,6 +38,8 @@ class DocumentResource extends JsonResource
             ])->values()->all(),
             'masked_name' => $this->maskedName(),
             'has_image' => $this->originalImage !== null,
+            // Motivo da rejeição, só quando o registo foi rejeitado pela equipa.
+            'review_note' => $this->status === DocumentStatus::Rejeitado ? $this->review_note : null,
             'submitted_at' => $this->submitted_at?->toIso8601String(),
             'published_at' => $this->published_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),

@@ -15,7 +15,7 @@ class DocumentTypeSeeder extends Seeder
             'max_lines' => 3, // o nome pode vir repartido por 2 ou 3 linhas
         ];
         $numero = [
-            'key' => 'numero', 'label' => 'Número do documento', 'kind' => 'text', 'identifier' => true,
+            'key' => 'numero', 'label' => 'Número do documento', 'kind' => 'text', 'identifier' => true, 'required' => true,
             'labels' => ['numero do documento', 'numero', 'n o', 'no'],
         ];
         // Formato do BI angolano: 9 dígitos + 2 letras + 3 dígitos. A CONFIRMAR com documentos reais.
@@ -30,8 +30,6 @@ class DocumentTypeSeeder extends Seeder
                 'keywords' => ['bilhete de identidade'],
                 'fields' => [
                     $nome, $numeroBi,
-                    ['key' => 'data_nascimento', 'label' => 'Data de nascimento', 'kind' => 'date', 'labels' => ['data de nascimento', 'data nasc', 'nascimento', 'nascido em']],
-                    ['key' => 'filiacao', 'label' => 'Filiação', 'kind' => 'text', 'labels' => ['filiacao', 'filho de'], 'max_lines' => 6],
                 ],
                 'questions' => [
                     'Em que data nasceu o titular?',
@@ -44,8 +42,6 @@ class DocumentTypeSeeder extends Seeder
                 'keywords' => ['passaporte', 'passport'],
                 'fields' => [
                     $nome, $numero,
-                    ['key' => 'nacionalidade', 'label' => 'Nacionalidade', 'kind' => 'text', 'labels' => ['nacionalidade', 'nationality']],
-                    ['key' => 'validade', 'label' => 'Data de validade', 'kind' => 'date', 'labels' => ['data de validade', 'validade', 'valido ate', 'date of expiry']],
                 ],
                 'questions' => [
                     'Qual é a data de validade do passaporte?',
@@ -58,8 +54,6 @@ class DocumentTypeSeeder extends Seeder
                 'keywords' => ['carta de conducao'],
                 'fields' => [
                     $nome, $numero,
-                    ['key' => 'categoria', 'label' => 'Categoria', 'kind' => 'text', 'labels' => ['categoria', 'cat']],
-                    ['key' => 'data_emissao', 'label' => 'Data de emissão', 'kind' => 'date', 'labels' => ['data de emissao', 'emissao', 'emitido em']],
                 ],
                 'questions' => [
                     'Qual é a categoria da carta?',
@@ -68,7 +62,7 @@ class DocumentTypeSeeder extends Seeder
                 ],
             ],
             [
-                'slug' => 'cartao_eleitor', 'name' => 'Cartão de eleitor',
+                'active' => false, 'slug' => 'cartao_eleitor', 'name' => 'Cartão de eleitor',
                 'keywords' => ['cartao de eleitor'],
                 'fields' => [
                     $nome, $numero,
@@ -81,7 +75,7 @@ class DocumentTypeSeeder extends Seeder
                 ],
             ],
             [
-                'slug' => 'cartao_profissional', 'name' => 'Cartão de identificação profissional',
+                'active' => false, 'slug' => 'cartao_profissional', 'name' => 'Cartão de identificação profissional',
                 'keywords' => ['cartao profissional', 'identificacao profissional'],
                 'fields' => [
                     $nome, $numero,
@@ -94,7 +88,7 @@ class DocumentTypeSeeder extends Seeder
                 ],
             ],
             [
-                'slug' => 'outro', 'name' => 'Outro documento de identificação',
+                'active' => false, 'slug' => 'outro', 'name' => 'Outro documento de identificação',
                 'keywords' => [],
                 'fields' => [$nome, $numero],
                 'questions' => [
@@ -109,7 +103,7 @@ class DocumentTypeSeeder extends Seeder
                 ['slug' => $data['slug']],
                 [
                     'name' => $data['name'],
-                    'is_active' => true,
+                    'is_active' => $data['active'] ?? true,
                     'sort_order' => $index + 1,
                     'ocr_keywords' => $data['keywords'] ?? [],
                 ]
@@ -126,6 +120,7 @@ class DocumentTypeSeeder extends Seeder
                     'ocr_labels' => $field['labels'] ?? [],
                     'ocr_pattern' => $field['pattern'] ?? null,
                     'ocr_max_lines' => $field['max_lines'] ?? 1,
+                    ...$this->numberFormat($type->slug, $field['identifier'] ?? false),
                 ]);
             }
 
@@ -136,5 +131,21 @@ class DocumentTypeSeeder extends Seeder
                 ]);
             }
         }
+    }
+
+    /** Formato do número (config/document_numbers.php) para o campo identificador de cada tipo. */
+    private function numberFormat(string $slug, bool $identifier): array
+    {
+        if (! $identifier) {
+            return ['value_pattern' => null, 'value_example' => null, 'value_hint' => null];
+        }
+
+        $format = config("document_numbers.types.{$slug}", config('document_numbers.default'));
+
+        return [
+            'value_pattern' => $format['pattern'],
+            'value_example' => $format['example'],
+            'value_hint' => $format['hint'],
+        ];
     }
 }

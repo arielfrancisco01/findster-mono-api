@@ -24,12 +24,13 @@ class UpdateProfileRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'min:3', 'max:120'],
             'phone' => ['nullable', 'string', 'regex:/^(\+244|00244)?9\d{8}$/'],
+            'notify_by_email' => ['sometimes', 'boolean'],
         ];
     }
 
     public function attributes(): array
     {
-        return ['name' => 'nome', 'phone' => 'telefone'];
+        return ['name' => 'nome', 'phone' => 'telefone', 'notify_by_email' => 'emails'];
     }
 
     public function messages(): array

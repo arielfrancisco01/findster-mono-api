@@ -22,6 +22,8 @@ final class OcrResult
         public readonly array $lines,
         public readonly array $words,
         public readonly int $durationMs,
+        /** Linhas da MRZ lidas por uma leitura dedicada (só passaportes). Ficam à parte: não se guardam nem se misturam com as linhas normais. */
+        public readonly array $mrzLines = [],
     ) {}
 
     public function averageConfidence(): float
@@ -84,6 +86,26 @@ final class OcrResult
         }
 
         return new self($engine, implode("\n", array_column($lines, 'text')), $lines, $words, $durationMs);
+    }
+
+    /**
+     * Só as linhas (e palavras) que começam entre $from e $to (posição vertical). Serve para isolar um
+     * documento quando a mesma fotografia mostra dois (ex.: BI em cima e carta de condução em baixo).
+     */
+    public function restrictToBand(float $from, ?float $to): self
+    {
+        $inBand = fn (float $y) => $y >= $from && ($to === null || $y < $to);
+
+        $lines = array_values(array_filter($this->lines, fn ($l) => $inBand((float) $l['box'][1])));
+        $words = array_values(array_filter($this->words, fn ($w) => $inBand($w['box'][1] + $w['box'][3] / 2)));
+
+        return new self($this->engine, implode("\n", array_column($lines, 'text')), $lines, $words, $this->durationMs, $this->mrzLines);
+    }
+
+    /** Cópia com as linhas da MRZ lidas por uma leitura dedicada. @param  list<string>  $mrzLines */
+    public function withMrzLines(array $mrzLines): self
+    {
+        return new self($this->engine, $this->text, $this->lines, $this->words, $this->durationMs, $mrzLines);
     }
 
     /** Versão para guardar (as palavras ficam só em "words"). */

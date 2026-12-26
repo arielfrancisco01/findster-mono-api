@@ -18,6 +18,7 @@ class Document extends Model
     protected $fillable = [
         'public_code', 'kind', 'user_id', 'document_type_id', 'status', 'event_date',
         'municipality_id', 'neighbourhood', 'landmark', 'description', 'submitted_at', 'published_at',
+        'review_note', 'reviewed_by_id', 'reviewed_at',
     ];
 
     protected function casts(): array
@@ -28,6 +29,8 @@ class Document extends Model
             'event_date' => 'date:Y-m-d',
             'submitted_at' => 'datetime',
             'published_at' => 'datetime',
+            'reviewed_at' => 'datetime',
+            'review_note' => 'encrypted',
         ];
     }
 
@@ -60,6 +63,24 @@ class Document extends Model
     public function images(): HasMany
     {
         return $this->hasMany(DocumentImage::class);
+    }
+
+    /** Quem da equipa aprovou ou rejeitou o registo. */
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by_id');
+    }
+
+    /** Correspondências em que este registo é o perdido. */
+    public function lostMatches(): HasMany
+    {
+        return $this->hasMany(DocumentMatch::class, 'lost_document_id');
+    }
+
+    /** Correspondências em que este registo é o achado. */
+    public function foundMatches(): HasMany
+    {
+        return $this->hasMany(DocumentMatch::class, 'found_document_id');
     }
 
     public function originalImage(): HasOne

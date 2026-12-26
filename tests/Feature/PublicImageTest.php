@@ -196,7 +196,7 @@ class PublicImageTest extends TestCase
             'event_date' => now()->subDay()->toDateString(),
             'municipality_id' => Municipality::where('name', 'Viana')->value('id'),
             'neighbourhood' => 'Zango',
-            'fields' => ['nome' => 'Ana Bengui'],
+            'fields' => ['nome' => 'Ana Bengui', 'numero' => '005123456LA041'],
         ])->assertOk();
 
         $this->postJson("/api/v1/documents/{$code}/submit", ['truthful' => true])

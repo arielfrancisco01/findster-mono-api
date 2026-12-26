@@ -47,9 +47,95 @@ class TesseractOcrService implements OcrServiceInterface
             }
         }
 
+        // Fotografias pequenas: texto pequeno (ou colorido) perde-se; uma leitura da cópia ampliada recupera palavras.
+        if ($extra = $this->upscaledPass($absolutePath, $cfg)) {
+            $results[] = $extra;
+        }
+
         $words = WordMerger::merge($results, (float) config('ocr.min_word_confidence'));
 
         return OcrResult::fromWords($this->name(), $words, (int) ((hrtime(true) - $start) / 1_000_000));
+    }
+
+    /**
+     * Leitura extra de uma cópia ampliada em tons de cinzento, só para fotografias pequenas.
+     * Devolve as palavras já na escala da imagem original (ou null se não se aplica ou falhar).
+     *
+     * @return array<int, array>|null
+     */
+    private function upscaledPass(string $path, array $cfg): ?array
+    {
+        $factor = (int) ($cfg['upscale_factor'] ?? 2);
+
+        if (! ($cfg['upscale'] ?? false) || $factor < 2 || ! function_exists('imagescale') || ! function_exists('imagefilter')) {
+            return null;
+        }
+
+        $size = @getimagesize($path);
+
+        if ($size === false || $size[0] >= (int) ($cfg['upscale_below'] ?? 1400)) {
+            return null;
+        }
+
+        $copy = null;
+
+        try {
+            $copy = $this->upscaledCopy($path, $factor);
+
+            return $copy === null ? null : self::scaleBoxes($this->runPass($copy, $cfg, []), $factor);
+        } catch (Throwable) {
+            Log::info('ocr.tesseract_extra_pass_skipped');
+
+            return null;
+        } finally {
+            if ($copy !== null) {
+                @unlink($copy);
+            }
+        }
+    }
+
+    /** Cópia ampliada e em tons de cinzento, numa pasta temporária privada (apagada a seguir). */
+    private function upscaledCopy(string $path, int $factor): ?string
+    {
+        $data = @file_get_contents($path);
+        $image = $data === false ? false : @imagecreatefromstring($data);
+
+        if ($image === false) {
+            return null;
+        }
+
+        $scaled = imagescale($image, imagesx($image) * $factor, -1, IMG_BICUBIC);
+
+        if ($scaled === false) {
+            return null;
+        }
+
+        imagefilter($scaled, IMG_FILTER_GRAYSCALE);
+
+        $dir = storage_path('app/private/ocr-tmp');
+
+        if (! is_dir($dir)) {
+            mkdir($dir, 0700, true);
+        }
+
+        $target = $dir.'/up'.$factor.'-'.bin2hex(random_bytes(8)).'.png';
+
+        return imagepng($scaled, $target) ? $target : null;
+    }
+
+    /**
+     * Volta a pôr na escala da imagem original as caixas lidas numa cópia ampliada.
+     *
+     * @param  array<int, array>  $words
+     * @return array<int, array>
+     */
+    public static function scaleBoxes(array $words, int $factor): array
+    {
+        return array_map(function (array $word) use ($factor) {
+            $word['box'] = array_map(fn ($v) => (int) round($v / $factor), $word['box']);
+
+            return $word;
+        }, $words);
     }
 
     private function runPass(string $path, array $cfg, array $extra): array

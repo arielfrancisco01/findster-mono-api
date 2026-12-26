@@ -22,6 +22,11 @@ return [
             'timeout' => (int) env('TESSERACT_TIMEOUT', 60),
             // Duas leituras (normal + binarização adaptativa Sauvola) fundidas. Mais precisa, ~2x mais lenta.
             'multi_pass' => filter_var(env('TESSERACT_MULTI_PASS', true), FILTER_VALIDATE_BOOLEAN),
+            // Fotografias pequenas (largura abaixo de upscale_below, em píxeis): lê-se também uma cópia ampliada
+            // (upscale_factor vezes) em tons de cinzento. Recupera texto pequeno ou colorido; custa mais uma leitura.
+            'upscale' => filter_var(env('TESSERACT_UPSCALE', true), FILTER_VALIDATE_BOOLEAN),
+            'upscale_below' => (int) env('TESSERACT_UPSCALE_BELOW', 1400),
+            'upscale_factor' => (int) env('TESSERACT_UPSCALE_FACTOR', 2),
         ],
 
         'google' => [

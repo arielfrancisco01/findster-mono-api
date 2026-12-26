@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\DocumentStatus;
 use App\Enums\UserRole;
 use App\Models\Document;
 use App\Models\DocumentType;
+use App\Models\DocumentTypeField;
 use App\Models\Municipality;
 use App\Models\User;
 use Database\Seeders\DocumentTypeSeeder;
@@ -75,7 +77,7 @@ class DocumentTest extends TestCase
     {
         $this->getJson('/api/v1/meta/document-types')
             ->assertOk()
-            ->assertJsonCount(6, 'data.types')
+            ->assertJsonCount(3, 'data.types')
             ->assertJsonPath('data.types.0.slug', 'bilhete_identidade')
             ->assertJsonPath('data.types.0.fields.0.key', 'nome')
             ->assertJsonPath('data.types.0.fields.0.required', true);
@@ -113,9 +115,15 @@ class DocumentTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('fields.inexistente');
 
-        $this->patchJson("/api/v1/documents/{$code}", ['fields' => ['data_nascimento' => '31/02/1990']])
+        // Um número de documento fora do formato do tipo é recusado.
+        $this->patchJson("/api/v1/documents/{$code}", ['fields' => ['numero' => '123']])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors('fields.data_nascimento');
+            ->assertJsonValidationErrors('fields.numero');
+
+        // Os tipos só têm nome e número: dados como a filiação ou a data de nascimento já não existem.
+        $this->patchJson("/api/v1/documents/{$code}", ['fields' => ['filiacao' => 'x', 'data_nascimento' => '1990-01-01']])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['fields.filiacao', 'fields.data_nascimento']);
 
         $this->patchJson("/api/v1/documents/{$code}", ['event_date' => now()->addDay()->toDateString()])
             ->assertUnprocessable()
@@ -165,9 +173,21 @@ class DocumentTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors('truthful');
 
+        // Perdido: só o tipo, o nome e o número são obrigatórios (data e zona podem ser desconhecidas).
         $this->postJson("/api/v1/documents/{$code}/submit", ['truthful' => true])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['event_date', 'municipality_id', 'neighbourhood', 'fields.nome']);
+            ->assertJsonValidationErrors(['fields.nome', 'fields.numero'])
+            ->assertJsonMissingValidationErrors(['event_date', 'municipality_id', 'neighbourhood']);
+    }
+
+    public function test_achado_continua_a_exigir_data_e_zona(): void
+    {
+        $this->login();
+        $code = $this->createDraft('found');
+
+        $this->postJson("/api/v1/documents/{$code}/submit", ['truthful' => true])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['event_date', 'municipality_id', 'neighbourhood', 'fields.nome', 'fields.numero']);
     }
 
     public function test_achado_exige_fotografia_e_fica_em_verificacao(): void
@@ -359,6 +379,12 @@ class DocumentTest extends TestCase
     {
         $this->login();
         $code = $this->createDraft();
+
+        // Campo que só existe no tipo de origem (criado aqui, porque os tipos só têm nome e número).
+        DocumentTypeField::forceCreate([
+            'document_type_id' => $this->typeId('bilhete_identidade'), 'key' => 'filiacao', 'label' => 'Filiação',
+            'kind' => 'text', 'sort_order' => 9,
+        ]);
         $this->patchJson("/api/v1/documents/{$code}", ['fields' => ['nome' => 'Ana Bengui', 'filiacao' => 'Pai e Mãe']])->assertOk();
 
         $this->patchJson("/api/v1/documents/{$code}", ['document_type_id' => $this->typeId('passaporte')])->assertOk();
@@ -392,6 +418,6 @@ class DocumentTest extends TestCase
                 ->assertJsonValidationErrors('description');
         }
 
-        $this->assertSame(\App\Enums\DocumentStatus::Pendente, Document::where('public_code', $code)->value('status'));
+        $this->assertSame(DocumentStatus::Pendente, Document::where('public_code', $code)->value('status'));
     }
 }
