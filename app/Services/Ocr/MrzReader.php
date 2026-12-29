@@ -21,6 +21,9 @@ class MrzReader
 {
     private const WHITELIST = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<';
 
+    /** Largura máxima do recorte ampliado: chega para o Tesseract e limita a memória usada pelo GD. */
+    private const MAX_WIDTH = 3000;
+
     public function available(): bool
     {
         return config('ocr.driver') === 'tesseract'
@@ -99,6 +102,14 @@ class MrzReader
         $y = (int) max(0, $top - $lineHeight);
         $height = (int) min($imageHeight - $y, ($bottom - $top) + 2.5 * $lineHeight);
 
+        // A MRZ ocupa o fundo da página. Uma faixa muito alta vem de linhas detectadas por engano:
+        // fica-se só com a parte de baixo.
+        $maxHeight = (int) ($imageHeight * 0.4);
+        if ($height > $maxHeight) {
+            $y += $height - $maxHeight;
+            $height = $maxHeight;
+        }
+
         // As coordenadas vêm da leitura geral: se não couberem na imagem (outra imagem, ou leitura noutra escala),
         // não se recorta (um recorte fora dos limites pode até fazer o GD falhar).
         if ($y >= $imageHeight || $height < 10 || $width < 50) {
@@ -107,6 +118,9 @@ class MrzReader
 
         $cropped = imagecrop($image, ['x' => 0, 'y' => $y, 'width' => $width, 'height' => $height]);
 
+        // Liberta a fotografia inteira antes de criar as cópias ampliadas.
+        unset($image, $data);
+
         if ($cropped === false) {
             return null;
         }
@@ -114,7 +128,8 @@ class MrzReader
         imagefilter($cropped, IMG_FILTER_GRAYSCALE);
         imagefilter($cropped, IMG_FILTER_CONTRAST, -25);
 
-        $scaled = imagescale($cropped, $width * 2, -1, IMG_BICUBIC);
+        $scaled = imagescale($cropped, min($width * 2, self::MAX_WIDTH), -1, IMG_BICUBIC);
+        unset($cropped);
 
         if ($scaled === false) {
             return null;
@@ -125,6 +140,8 @@ class MrzReader
         $canvas = imagecreatetruecolor(imagesx($scaled) + 2 * $margin, imagesy($scaled) + 2 * $margin);
         imagefill($canvas, 0, 0, imagecolorallocate($canvas, 255, 255, 255));
         imagecopy($canvas, $scaled, $margin, $margin, 0, 0, imagesx($scaled), imagesy($scaled));
+
+        unset($scaled);
 
         $dir = storage_path('app/private/ocr-tmp');
 
