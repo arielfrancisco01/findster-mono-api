@@ -5,6 +5,10 @@ return [
     // "none" desactiva o reconhecimento automático; o registo manual continua a funcionar.
     'driver' => env('OCR_DRIVER', 'none'),
 
+    // Um achado só pode ser submetido se o tipo tiver sido reconhecido na fotografia.
+    // O nome e o número podem ser corrigidos à mão. Editável no painel.
+    'require_type' => (bool) env('OCR_REQUIRE_TYPE', true),
+
     // Abaixo desta confiança (0 a 1) o campo é marcado para o utilizador confirmar com atenção.
     'min_confidence' => (float) env('OCR_MIN_CONFIDENCE', 0.7),
 
