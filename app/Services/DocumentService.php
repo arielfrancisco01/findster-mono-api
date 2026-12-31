@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\OcrProcess;
+use App\Enums\OcrStatus;
 use App\Enums\DocumentKind;
 use App\Enums\DocumentStatus;
 use App\Enums\FieldSource;
@@ -157,7 +159,10 @@ class DocumentService
             ? $this->publicImages->generate($document)
             : null;
 
-        $target = ($document->kind === DocumentKind::Lost || $publicImage)
+        // Sem o tipo reconhecido na fotografia, um achado é sempre validado pela equipa.
+        $trusted = ! config('ocr.review_unrecognised_type') || $this->typeRecognised($document);
+
+        $target = ($document->kind === DocumentKind::Lost || ($publicImage && $trusted))
             ? DocumentStatus::Publicado
             : DocumentStatus::EmVerificacao;
 
@@ -170,6 +175,7 @@ class DocumentService
                 'kind' => $document->kind->value,
                 'status' => $target->value,
                 'public_image' => $publicImage !== null,
+                'type_recognised' => $document->kind === DocumentKind::Found ? $this->typeRecognised($document) : null,
             ]);
 
             return $document;
@@ -227,6 +233,19 @@ class DocumentService
         if (! $document->isEditable()) {
             throw ApiException::conflict('Este registo já foi submetido e não pode ser alterado.');
         }
+    }
+
+    /** O tipo escolhido foi encontrado, pela última leitura, na fotografia actual. */
+    public function typeRecognised(Document $document): bool
+    {
+        $reading = OcrProcess::query()
+            ->where('document_id', $document->id)
+            ->where('image_sha256', $document->originalImage->sha256)
+            ->whereIn('status', [OcrStatus::AguardaRevisao, OcrStatus::ConcluidoComAvisos, OcrStatus::Concluido])
+            ->latest('id')
+            ->first();
+
+        return in_array($document->document_type_id, $reading?->result['candidate_type_ids'] ?? [], true);
     }
 
     private function assertComplete(Document $document): void

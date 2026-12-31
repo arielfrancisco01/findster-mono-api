@@ -5,6 +5,10 @@ return [
     // "none" desactiva o reconhecimento automático; o registo manual continua a funcionar.
     'driver' => env('OCR_DRIVER', 'none'),
 
+    // Um achado cujo tipo o OCR não reconheceu na fotografia não é publicado sozinho:
+    // fica em verificação até a equipa o validar. Editável no painel.
+    'review_unrecognised_type' => (bool) env('OCR_REVIEW_UNRECOGNISED_TYPE', true),
+
     // Abaixo desta confiança (0 a 1) o campo é marcado para o utilizador confirmar com atenção.
     'min_confidence' => (float) env('OCR_MIN_CONFIDENCE', 0.7),
 

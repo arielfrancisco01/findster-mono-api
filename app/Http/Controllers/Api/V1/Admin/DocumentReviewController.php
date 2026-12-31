@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Services\DocumentService;
 use App\Enums\DocumentKind;
 use App\Enums\DocumentStatus;
 use App\Http\Controllers\Controller;
@@ -85,6 +86,10 @@ class DocumentReviewController extends Controller
             'document' => (new DocumentResource($document))->resolve(),
             'owner' => ['name' => $document->user->name, 'email' => $document->user->email, 'phone' => $document->user->phone],
             'has_public_image' => $document->publicImage !== null,
+            // Falso = o OCR não confirmou o tipo na fotografia: a equipa deve olhar para ela com atenção.
+            'type_recognised' => $document->originalImage
+                ? app(DocumentService::class)->typeRecognised($document)
+                : null,
             // A fotografia original só sai pela rota protegida (permissão de análise).
             'original_image_path' => $document->originalImage ? "/api/v1/documents/{$document->public_code}/image" : null,
             'review' => $document->reviewed_at ? [

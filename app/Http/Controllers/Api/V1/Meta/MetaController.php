@@ -38,7 +38,11 @@ class MetaController extends Controller
                 ])->values()->all(),
             ])->values()->all();
 
-        return ApiResponse::success('Tipos de documento obtidos com sucesso.', ['types' => $types]);
+        return ApiResponse::success('Tipos de documento obtidos com sucesso.', [
+            'types' => $types,
+            // A interface avisa quem regista de que o achado vai precisar de validação.
+            'review_unrecognised_type' => (bool) config('ocr.review_unrecognised_type'),
+        ]);
     }
 
     public function municipalities(): JsonResponse
