@@ -174,11 +174,6 @@ return [
         ],
 
         // ----- OCR -----
-        'ocr.require_type' => [
-            'group' => 'ocr', 'type' => 'bool',
-            'label' => 'Exigir o reconhecimento do tipo de documento',
-            'description' => 'Um achado só é aceite se o OCR reconhecer o tipo na fotografia. Desligar apenas se o reconhecimento estiver indisponível.',
-        ],
         'ocr_types.min_score' => [
             'group' => 'ocr', 'type' => 'int', 'min' => 1, 'max' => 10, 'unit' => 'pontos',
             'label' => 'Pontuação mínima para reconhecer o tipo',

@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\OcrProcess;
-use App\Enums\OcrStatus;
 use App\Enums\DocumentKind;
 use App\Enums\DocumentStatus;
 use App\Enums\FieldSource;
@@ -231,19 +229,6 @@ class DocumentService
         }
     }
 
-    /** O tipo escolhido foi encontrado, pela última leitura, na fotografia actual. */
-    private function typeRecognised(Document $document): bool
-    {
-        $reading = OcrProcess::query()
-            ->where('document_id', $document->id)
-            ->where('image_sha256', $document->originalImage->sha256)
-            ->whereIn('status', [OcrStatus::AguardaRevisao, OcrStatus::ConcluidoComAvisos, OcrStatus::Concluido])
-            ->latest('id')
-            ->first();
-
-        return in_array($document->document_type_id, $reading?->result['candidate_type_ids'] ?? [], true);
-    }
-
     private function assertComplete(Document $document): void
     {
         $errors = [];
@@ -267,11 +252,6 @@ class DocumentService
         }
         if ($document->kind === DocumentKind::Found && ! $document->originalImage) {
             $errors['image'][] = 'A fotografia do documento encontrado é obrigatória.';
-        }
-
-        if ($document->kind === DocumentKind::Found && $document->originalImage && $document->document_type_id
-            && config('ocr.require_type') && ! $this->typeRecognised($document)) {
-            $errors['document_type_id'][] = 'O tipo de documento não foi reconhecido na fotografia. Tire outra fotografia, de frente, bem iluminada e sem reflexos.';
         }
 
         foreach ($document->type?->fields ?? [] as $field) {
