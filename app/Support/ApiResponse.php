@@ -5,7 +5,7 @@ namespace App\Support;
 use Illuminate\Http\JsonResponse;
 
 /**
- * Envelope único de resposta da API do Findster.
+ * Envelope único de resposta da API do KIAME.
  * Sucesso: {"success": true,  "message": "...", "data": ...}
  * Erro:    {"success": false, "message": "...", "errors": {...}}
  */

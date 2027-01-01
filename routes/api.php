@@ -30,7 +30,7 @@ use Illuminate\Support\Facades\Route;
 
 // O Laravel acrescenta automaticamente o prefixo /api; aqui acrescentamos /v1.
 Route::prefix('v1')->group(function () {
-    Route::get('ping', fn () => ApiResponse::success('API do Findster operacional.', ['version' => 'v1']));
+    Route::get('ping', fn () => ApiResponse::success('API do KIAME operacional.', ['version' => 'v1']));
 
     // Autenticação
     Route::prefix('auth')->group(function () {

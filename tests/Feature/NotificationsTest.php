@@ -523,10 +523,10 @@ class NotificationsTest extends TestCase
             $html = $mail->render();
 
             return $mail->hasTo($user->email)
-                && $mail->envelope()->subject === 'Findster: Pedido de recuperação recebido'
+                && $mail->envelope()->subject === 'KIAME: Pedido de recuperação recebido'
                 && $mail->actionUrl === 'https://findster.exemplo.ao/cidadao/pedidos/R-1002'
                 && str_contains($html, 'O seu pedido R-1002 foi recebido.')
-                && str_contains($html, 'Abrir no Findster')
+                && str_contains($html, 'Abrir no KIAME')
                 && str_contains($html, 'não inclui nomes, números de documentos')
                 && ! str_contains($html, 'Maria Silva');
         });
@@ -541,7 +541,7 @@ class NotificationsTest extends TestCase
     public function test_o_email_tem_o_nome_da_aplicacao_e_o_rodape_em_portugues(): void
     {
         app()->setLocale('pt');
-        config(['app.name' => 'Findster']);
+        config(['app.name' => 'KIAME']);
 
         $html = (new NotificationMail('Pedido aprovado', 'Pedido aprovado', 'O seu pedido R-1002 foi aprovado.', null))->render();
 

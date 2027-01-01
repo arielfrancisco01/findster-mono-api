@@ -18,7 +18,7 @@ class DatabaseSeeder extends Seeder
         // Conta de administração apenas em desenvolvimento local. Nunca é criada em produção.
         if (app()->environment('local')) {
             User::updateOrCreate(['email' => 'admin@findster.ao'], [
-                'name' => 'Administrador Findster',
+                'name' => 'Administrador KIAME',
                 'password' => 'Admin12345',
                 'role' => UserRole::Administrador,
                 'is_active' => true,

@@ -8,7 +8,7 @@ use App\Support\DocumentNumber;
 
 /**
  * Carta de condução (Angola). Tem DOIS números: o do BI do titular («N.º do BI / National ID N.º»)
- * e o da própria carta («Carta / Licence N.º», com prefixo e hífen). O identificador do Findster é o da carta.
+ * e o da própria carta («Carta / Licence N.º», com prefixo e hífen). O identificador do KIAME é o da carta.
  *
  * Extrai: nome e número da carta. A categoria e as datas (primeira emissão, período de validade) ficam para
  * preencher à mão até se confirmar o que cada uma significa no cartão.

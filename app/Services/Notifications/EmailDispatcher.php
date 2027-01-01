@@ -55,7 +55,7 @@ class EmailDispatcher
     {
         Mail::to($user->email)->send(new NotificationMail(
             'Email de teste',
-            'Email de teste do Findster',
+            'Email de teste do KIAME',
             'Se está a ler isto, o envio de emails da plataforma está a funcionar.',
             null,
         ));

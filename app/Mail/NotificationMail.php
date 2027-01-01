@@ -18,7 +18,7 @@ class NotificationMail extends Mailable
 
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Findster: '.$this->subjectLine);
+        return new Envelope(subject: 'KIAME: '.$this->subjectLine);
     }
 
     public function content(): Content

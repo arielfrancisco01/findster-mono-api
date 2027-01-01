@@ -59,7 +59,7 @@ class NotificationCatalog
             ],
             NotificationType::RecoveryCompleted => [
                 'Entrega registada',
-                'A entrega do documento do pedido {code} foi registada. Obrigado por usar o Findster.',
+                'A entrega do documento do pedido {code} foi registada. Obrigado por usar o KIAME.',
                 ['recovery', 'code'],
             ],
             NotificationType::FoundReturned => [

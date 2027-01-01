@@ -3,7 +3,7 @@
 namespace App\Services\Ocr;
 
 /**
- * Contrato que todos os motores OCR cumprem. A lógica do Findster só conhece esta interface;
+ * Contrato que todos os motores OCR cumprem. A lógica do KIAME só conhece esta interface;
  * trocar de motor não obriga a reescrever regras de negócio, modelos nem correspondências.
  */
 interface OcrServiceInterface

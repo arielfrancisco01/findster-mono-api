@@ -99,7 +99,7 @@ class AuthController extends Controller
         }
 
         return ApiResponse::error(
-            'Este pedido tem de ser feito a partir da aplicação Findster (sessão em falta).',
+            'Este pedido tem de ser feito a partir da aplicação KIAME (sessão em falta).',
             400
         );
     }
