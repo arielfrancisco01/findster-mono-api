@@ -246,13 +246,18 @@ class MatchingTest extends TestCase
         $this->assertSame(0, DB::table('document_matches')->count());
     }
 
-    public function test_registos_do_mesmo_utilizador_nao_correspondem(): void
+    public function test_a_mesma_pessoa_nao_regista_o_documento_dos_dois_lados(): void
     {
         $user = $this->user();
-        $this->publishedFound($user);
-        $this->submittedLost($user);
+        $found = $this->publishedFound($user);
+
+        $code = $this->createDraft('lost');
+        $this->patchJson("/api/v1/documents/{$code}", ['fields' => ['numero' => self::NUMERO]])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('fields.numero');
 
         $this->assertSame(0, DB::table('document_matches')->count());
+        $this->assertNotSame($found, $code);
     }
 
     public function test_achado_em_verificacao_so_corresponde_depois_de_publicado(): void

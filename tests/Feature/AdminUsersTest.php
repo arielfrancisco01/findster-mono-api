@@ -251,7 +251,7 @@ class AdminUsersTest extends TestCase
         // Por data.
         $today = now()->toDateString();
         $this->getJson("/api/v1/admin/activity-logs?from={$today}&to={$today}")->assertJsonPath('data.meta.total', $all->json('data.meta.total'));
-        $this->getJson('/api/v1/admin/activity-logs?from='.now()->addDay()->toDateString())->assertJsonPath('data.meta.total', 0);
-        $this->getJson('/api/v1/admin/activity-logs?from=data-invalida')->assertOk(); // filtro inválido: ignora
+        $this->getJson('/api/v1/admin/activity-logs?from='.now()->addDays(2)->toDateString())->assertUnprocessable();
+        $this->getJson('/api/v1/admin/activity-logs?from=data-invalida')->assertUnprocessable();
     }
 }

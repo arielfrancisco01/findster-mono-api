@@ -2,6 +2,9 @@
 
 namespace App\Http\Requests\Recovery;
 
+use App\Rules\PersonName;
+use App\Support\EventDate;
+use App\Rules\Meaningful;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -18,13 +21,13 @@ class StoreLostAlertRequest extends FormRequest
         return [
             'document_type_id' => ['required', 'integer', Rule::exists('document_types', 'id')->where('is_active', true)],
             'number' => ['required', 'string', 'max:40'],
-            'name' => ['required', 'string', 'min:3', 'max:255'],
+            'name' => ['required', 'string', 'min:3', 'max:255', new PersonName],
             // Opcionais: quem perdeu o documento pode não saber quando nem onde.
-            'event_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'event_date' => EventDate::rules(),
             'municipality_id' => ['nullable', 'integer', 'exists:municipalities,id'],
-            'neighbourhood' => ['nullable', 'string', 'max:120'],
-            'landmark' => ['nullable', 'string', 'max:160'],
-            'description' => ['nullable', 'string', 'max:1000'],
+            'neighbourhood' => ['nullable', 'string', 'max:120', new Meaningful],
+            'landmark' => ['nullable', 'string', 'max:160', new Meaningful],
+            'description' => ['nullable', 'string', 'max:1000', new Meaningful(3)],
             'truthful' => ['accepted'],
         ];
     }

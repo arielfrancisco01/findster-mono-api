@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\Meaningful;
 use Illuminate\Foundation\Http\FormRequest;
 
 class VerificationQuestionRequest extends FormRequest
@@ -16,7 +17,7 @@ class VerificationQuestionRequest extends FormRequest
         $required = $this->isMethod('post') ? 'required' : 'sometimes';
 
         return [
-            'question' => [$required, 'string', 'min:5', 'max:255'],
+            'question' => [$required, 'string', 'min:5', 'max:255', new Meaningful(5)],
             'sort_order' => ['sometimes', 'integer', 'min:0', 'max:65535'],
             'is_active' => ['sometimes', 'boolean'],
         ];

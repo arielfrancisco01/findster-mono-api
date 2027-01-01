@@ -91,7 +91,7 @@ class RecoveryTest extends TestCase
             'neighbourhood' => 'Zango',
             'landmark' => 'Junto ao mercado',
             'description' => 'Documento encontrado na rua',
-            'fields' => ['nome' => self::NOME, 'numero' => self::NUMERO],
+            'fields' => ['nome' => self::NOME, 'numero' => $this->freeNumber($code, self::NUMERO)],
         ])->assertOk();
     }
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Recovery;
 
+use App\Rules\Meaningful;
 use Illuminate\Foundation\Http\FormRequest;
 
 class RequestInfoRequest extends FormRequest
@@ -13,7 +14,7 @@ class RequestInfoRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['message' => ['required', 'string', 'max:'.config('recovery.max_message_length')]];
+        return ['message' => ['required', 'string', 'max:'.config('recovery.max_message_length'), new Meaningful(3)]];
     }
 
     public function messages(): array

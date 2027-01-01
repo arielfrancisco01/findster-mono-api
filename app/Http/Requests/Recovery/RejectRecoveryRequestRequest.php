@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Recovery;
 
+use App\Rules\Meaningful;
 use Illuminate\Foundation\Http\FormRequest;
 
 class RejectRecoveryRequestRequest extends FormRequest
@@ -13,7 +14,7 @@ class RejectRecoveryRequestRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['reason' => ['required', 'string', 'min:5', 'max:500']];
+        return ['reason' => ['required', 'string', 'min:5', 'max:500', new Meaningful(3)]];
     }
 
     public function messages(): array

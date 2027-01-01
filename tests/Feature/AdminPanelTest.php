@@ -66,11 +66,13 @@ class AdminPanelTest extends TestCase
         Sanctum::actingAs($owner ?? $this->citizen());
         $code = $this->postJson('/api/v1/documents', ['kind' => $kind, 'document_type_id' => $this->typeId()])->assertCreated()->json('data.document.code');
 
+        $free = $numero === '' ? '' : $this->freeNumber($code, $numero);
+
         $this->patchJson("/api/v1/documents/{$code}", [
             'event_date' => now()->subDays(2)->toDateString(),
             'municipality_id' => Municipality::where('name', 'Viana')->value('id'),
             'neighbourhood' => 'Zango',
-            'fields' => array_filter(['nome' => $nome, 'numero' => $numero]),
+            'fields' => array_filter(['nome' => $nome, 'numero' => $free]),
         ])->assertOk();
 
         Document::where('public_code', $code)->update(['status' => $status, 'published_at' => $status === 'publicado' ? now() : null]);

@@ -56,11 +56,6 @@ class RecoveryRequest extends Model
         return $this->belongsTo(User::class, 'reviewer_id');
     }
 
-    public function deliveredBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'delivered_by_id');
-    }
-
     public function collectionPoint(): BelongsTo
     {
         return $this->belongsTo(CollectionPoint::class);

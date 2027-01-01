@@ -2,6 +2,10 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
+use App\Support\BlindIndex;
+use App\Rules\PersonName;
+use App\Models\DocumentField;
 use App\Models\OcrProcess;
 use App\Enums\OcrStatus;
 use App\Enums\DocumentKind;
@@ -29,6 +33,7 @@ class DocumentService
     public function __construct(
         private readonly PublicImageService $publicImages,
         private readonly MatchingService $matching,
+        private readonly DuplicateNumbers $duplicates,
     ) {}
 
     public function createDraft(User $user, array $data): Document
@@ -66,6 +71,7 @@ class DocumentService
                 $document->unsetRelation('type');
                 $allowed = $document->type?->fields()->pluck('key')->all() ?? [];
                 $document->fields()->whereNotIn('key', $allowed)->delete();
+                $this->reindex($document);
             }
 
             foreach (($data['fields'] ?? []) as $key => $value) {
@@ -99,11 +105,24 @@ class DocumentService
         $type = $document->type;
         $field = $type?->fields->firstWhere('key', $key);
 
+        if ($key === DocumentField::NAME_KEY && is_string($value) && ! PersonName::passes($value)) {
+            throw ValidationException::withMessages(["fields.{$key}" => [PersonName::MESSAGE]]);
+        }
+
         if ($field === null || ! $field->is_identifier || ! is_string($value)) {
             return $value;
         }
 
-        return DocumentNumber::canonicalOrFail($type, $value, "fields.{$key}");
+        $canonical = DocumentNumber::canonicalOrFail($type, $value, "fields.{$key}");
+        $this->duplicates->assertAvailable($document, $type->id, $canonical, "fields.{$key}");
+
+        return $canonical;
+    }
+
+    /** O índice de pesquisa do número depende do tipo: recalcula-o quando o tipo muda. */
+    public function reindex(Document $document): void
+    {
+        $document->fields()->get()->each->save();
     }
 
     public function attachImage(Document $document, UploadedFile $file): DocumentImage
@@ -152,6 +171,7 @@ class DocumentService
 
         $document->load(['type.fields', 'fields', 'originalImage']);
         $this->assertComplete($document);
+        $this->reindex($document);
 
         // Achados: só publicam sozinhos se a imagem pública (dados ocultados) for gerada com segurança.
         // Se não for possível, ficam em verificação. Perdidos não têm imagem pública.
@@ -159,14 +179,22 @@ class DocumentService
             ? $this->publicImages->generate($document)
             : null;
 
-        // Sem o tipo reconhecido na fotografia, um achado é sempre validado pela equipa.
-        $trusted = ! config('ocr.review_unrecognised_type') || $this->typeRecognised($document);
+        // Com a validação ligada, um achado só se publica sozinho se o tipo foi reconhecido e há uma
+        // imagem pública segura. Desligada, segue o fluxo normal, sem aprovação da equipa.
+        $needsReview = $document->kind === DocumentKind::Found
+            && config('ocr.review_unrecognised_type')
+            && (! $publicImage || ! $this->typeRecognised($document));
 
-        $target = ($document->kind === DocumentKind::Lost || ($publicImage && $trusted))
-            ? DocumentStatus::Publicado
-            : DocumentStatus::EmVerificacao;
+        $target = $needsReview ? DocumentStatus::EmVerificacao : DocumentStatus::Publicado;
 
-        $submitted = DB::transaction(function () use ($document, $target, $publicImage) {
+        $number = $document->identifier();
+
+        // O trinco impede que dois pedidos simultâneos registem o mesmo número.
+        $submitted = Cache::lock('document-number:'.BlindIndex::forIdentifier($number), 10)->block(5, fn () => DB::transaction(function () use ($document, $target, $publicImage, $number) {
+            if ($number !== null) {
+                $this->duplicates->assertAvailable($document, $document->document_type_id, $number, 'fields.numero');
+            }
+
             $document->submitted_at = now();
 
             $document->transitionTo($target);
@@ -179,7 +207,7 @@ class DocumentService
             ]);
 
             return $document;
-        });
+        }));
 
         $this->findMatches($submitted);
 

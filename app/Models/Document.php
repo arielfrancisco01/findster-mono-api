@@ -77,12 +77,6 @@ class Document extends Model
         return $this->hasMany(DocumentMatch::class, 'lost_document_id');
     }
 
-    /** Correspondências em que este registo é o achado. */
-    public function foundMatches(): HasMany
-    {
-        return $this->hasMany(DocumentMatch::class, 'found_document_id');
-    }
-
     public function originalImage(): HasOne
     {
         return $this->hasOne(DocumentImage::class)->where('variant', 'original');
@@ -100,6 +94,15 @@ class Document extends Model
     }
 
     /** Só é possível editar, anexar imagens ou eliminar enquanto o registo é um rascunho. */
+    /** O número do documento (campo identificador do tipo), se já foi preenchido. */
+    public function identifier(): ?string
+    {
+        $this->loadMissing('type.fields', 'fields');
+        $key = $this->type?->fields->firstWhere('is_identifier', true)?->key;
+
+        return $key ? $this->fields->firstWhere('key', $key)?->value : null;
+    }
+
     public function isEditable(): bool
     {
         return $this->status === DocumentStatus::Pendente;

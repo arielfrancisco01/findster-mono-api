@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\Meaningful;
 use App\Models\DocumentType;
 use App\Support\DocumentNumber;
 use App\Support\Normalizer;
@@ -18,12 +19,12 @@ class UpdateDocumentTypeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['sometimes', 'string', 'min:3', 'max:120'],
+            'name' => ['sometimes', 'string', 'min:3', 'max:120', new Meaningful(3)],
             'is_active' => ['sometimes', 'boolean'],
             'number_format' => ['sometimes', 'array'],
             'number_format.pattern' => ['sometimes', 'string', 'max:160'],
-            'number_format.example' => ['sometimes', 'nullable', 'string', 'max:60'],
-            'number_format.hint' => ['sometimes', 'nullable', 'string', 'max:200'],
+            'number_format.example' => ['sometimes', 'nullable', 'string', 'max:60', new Meaningful],
+            'number_format.hint' => ['sometimes', 'nullable', 'string', 'max:200', new Meaningful(3)],
         ];
     }
 

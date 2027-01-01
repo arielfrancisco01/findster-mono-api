@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Recovery;
 
+use App\Rules\Meaningful;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CompleteDeliveryRequest extends FormRequest
@@ -17,7 +18,7 @@ class CompleteDeliveryRequest extends FormRequest
             // A equipa confirma que verificou a identidade de quem levantou; o número do documento do
             // requerente nunca é guardado.
             'identity_verified' => ['accepted'],
-            'note' => ['nullable', 'string', 'max:500'],
+            'note' => ['nullable', 'string', 'max:500', new Meaningful],
         ];
     }
 

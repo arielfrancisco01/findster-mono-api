@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Support\EventDate;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ActivityLogResource;
 use App\Models\ActivityLog;
@@ -30,6 +31,11 @@ class ActivityLogController extends Controller
     /** Filtros: action (exacta ou prefixo, ex. «recovery.»), user_id, from, to. */
     public function index(Request $request): JsonResponse
     {
+        $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.EventDate::today()],
+            'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.EventDate::today(), ...($request->filled('from') ? ['after_or_equal:from'] : [])],
+        ]);
+
         $action = trim((string) $request->query('action', ''));
 
         $query = ActivityLog::query()

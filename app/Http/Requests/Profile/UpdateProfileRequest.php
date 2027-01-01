@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests\Profile;
 
+use App\Rules\AngolanPhone;
+use App\Rules\PersonName;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProfileRequest extends FormRequest
@@ -22,8 +24,8 @@ class UpdateProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'min:3', 'max:120'],
-            'phone' => ['nullable', 'string', 'regex:/^(\+244|00244)?9\d{8}$/'],
+            'name' => ['required', 'string', 'min:3', 'max:120', new PersonName],
+            'phone' => ['nullable', 'string', new AngolanPhone],
             'notify_by_email' => ['sometimes', 'boolean'],
         ];
     }

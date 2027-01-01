@@ -2,7 +2,6 @@
 
 namespace App\Services\Ocr;
 
-use App\Models\DocumentType;
 use App\Models\DocumentTypeField;
 use Illuminate\Support\Str;
 
@@ -61,33 +60,6 @@ class FieldExtractor
         }
 
         return $out;
-    }
-
-    /** Identifica o tipo de documento pelas palavras-chave impressas (ex.: "BILHETE DE IDENTIDADE"). */
-    public function detectType(OcrResult $ocr, iterable $types): ?DocumentType
-    {
-        $haystack = ' '.$this->normalize($ocr->text).' ';
-        $best = null;
-        $bestScore = 0;
-        $tie = false;
-
-        foreach ($types as $type) {
-            $score = 0;
-
-            foreach ($type->ocr_keywords ?? [] as $keyword) {
-                if (str_contains($haystack, ' '.$this->normalize($keyword).' ')) {
-                    $score++;
-                }
-            }
-
-            if ($score > $bestScore) {
-                [$best, $bestScore, $tie] = [$type, $score, false];
-            } elseif ($score === $bestScore && $score > 0) {
-                $tie = true;
-            }
-        }
-
-        return $tie ? null : $best;
     }
 
     private function fromLabels(array $lines, $field, array $allLabels, float $medianHeight): ?array

@@ -39,11 +39,6 @@ final class TypeDetection
         return $type !== null && collect($this->present)->contains(fn (DocumentType $t) => $t->id === $type->id);
     }
 
-    public function totalScore(): int
-    {
-        return array_sum($this->scores);
-    }
-
     /**
      * Faixa vertical (de, até) que corresponde a este documento quando a fotografia mostra mais de um:
      * o de cima começa no topo da imagem, os outros na linha que os identifica, e cada um acaba onde começa o seguinte. Sem faixa (null, null)

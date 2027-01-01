@@ -59,7 +59,8 @@ class DocumentReviewController extends Controller
 
     public function updateData(UpdateDocumentDataRequest $request, Document $document): JsonResponse
     {
-        $this->review->updateData($document, $request->user(), $request->validated('fields'));
+        $this->review->updateData($document, $request->user(), $request->validated('fields') ?? [],
+            $request->filled('document_type_id') ? (int) $request->validated('document_type_id') : null);
 
         return $this->respond('Dados corrigidos.', $document);
     }

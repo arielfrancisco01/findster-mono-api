@@ -183,6 +183,8 @@ class PublicImageTest extends TestCase
 
     public function test_sem_ocr_o_achado_fica_em_verificacao_sem_imagem_publica(): void
     {
+        config(['ocr.review_unrecognised_type' => true]);
+
         Sanctum::actingAs(User::factory()->create());
 
         $code = $this->postJson('/api/v1/documents', ['kind' => 'found', 'document_type_id' => DocumentType::where('slug', 'bilhete_identidade')->value('id')])

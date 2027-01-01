@@ -192,6 +192,8 @@ class DocumentTest extends TestCase
 
     public function test_achado_exige_fotografia_e_fica_em_verificacao(): void
     {
+        config(['ocr.review_unrecognised_type' => true]);
+
         $this->login();
         $code = $this->createDraft('found');
         $this->fill($code);

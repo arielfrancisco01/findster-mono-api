@@ -2,7 +2,6 @@
 
 namespace Tests\Unit;
 
-use App\Models\DocumentType;
 use App\Models\DocumentTypeField;
 use App\Services\Ocr\FakeOcrService;
 use App\Services\Ocr\FieldExtractor;
@@ -78,24 +77,6 @@ class FieldExtractorTest extends TestCase
         $out = $this->extract(['N.º', '12345']);
 
         $this->assertArrayNotHasKey('numero', $out);
-    }
-
-    public function test_detecta_o_tipo_pelas_palavras_chave(): void
-    {
-        $bi = new DocumentType(['slug' => 'bilhete_identidade', 'ocr_keywords' => ['bilhete de identidade']]);
-        $passaporte = new DocumentType(['slug' => 'passaporte', 'ocr_keywords' => ['passaporte']]);
-        $ocr = (new FakeOcrService(['REPÚBLICA DE ANGOLA', 'BILHETE DE IDENTIDADE']))->recognize('x');
-
-        $this->assertSame($bi, (new FieldExtractor)->detectType($ocr, [$bi, $passaporte]));
-    }
-
-    public function test_tipo_ambiguo_ou_desconhecido_devolve_nulo(): void
-    {
-        $bi = new DocumentType(['slug' => 'bi', 'ocr_keywords' => ['identidade']]);
-        $outro = new DocumentType(['slug' => 'outro', 'ocr_keywords' => ['identidade']]);
-
-        $this->assertNull((new FieldExtractor)->detectType((new FakeOcrService(['IDENTIDADE']))->recognize('x'), [$bi, $outro]));
-        $this->assertNull((new FieldExtractor)->detectType((new FakeOcrService(['TEXTO QUALQUER']))->recognize('x'), [$bi]));
     }
 
     /**

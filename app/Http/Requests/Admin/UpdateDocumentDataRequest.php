@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use Illuminate\Validation\Rule;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -18,7 +19,8 @@ class UpdateDocumentDataRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'fields' => ['required', 'array', 'min:1'],
+            'document_type_id' => ['sometimes', 'integer', Rule::exists('document_types', 'id')->where('is_active', true)],
+            'fields' => ['required_without:document_type_id', 'array', 'min:1'],
             'fields.nome' => ['sometimes', 'string', 'min:3', 'max:255'],
             'fields.numero' => ['sometimes', 'string', 'max:40'],
         ];
@@ -41,7 +43,7 @@ class UpdateDocumentDataRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'fields.required' => 'Indique o nome ou o número a corrigir.',
+            'fields.required_without' => 'Indique o tipo, o nome ou o número a corrigir.',
             'fields.min' => 'Indique o nome ou o número a corrigir.',
         ];
     }

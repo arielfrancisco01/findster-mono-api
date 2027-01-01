@@ -176,8 +176,8 @@ return [
         // ----- OCR -----
         'ocr.review_unrecognised_type' => [
             'group' => 'ocr', 'type' => 'bool',
-            'label' => 'Validar achados sem tipo reconhecido',
-            'description' => 'Se o OCR não reconhecer o tipo na fotografia, o achado só é publicado depois de um administrador o validar.',
+            'label' => 'Validar achados antes de publicar quando o OCR falha',
+            'description' => 'Ligado: um achado sem tipo reconhecido ou sem imagem pública segura espera pela aprovação de um administrador. Desligado: é publicado de imediato, sem aprovação.',
         ],
         'ocr_types.min_score' => [
             'group' => 'ocr', 'type' => 'int', 'min' => 1, 'max' => 10, 'unit' => 'pontos',

@@ -2,6 +2,5 @@
 
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// O backend só serve a API; a interface é o frontend em Next.js.
+Route::get('/', fn () => redirect()->away(config('findster.frontend_url')));

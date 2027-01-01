@@ -76,11 +76,13 @@ class NotificationsTest extends TestCase
         Sanctum::actingAs($owner ?? $this->citizen());
         $code = $this->postJson('/api/v1/documents', ['kind' => $kind, 'document_type_id' => $this->typeId()])->assertCreated()->json('data.document.code');
 
+        $free = self::NUMERO === '' ? '' : $this->freeNumber($code, self::NUMERO);
+
         $this->patchJson("/api/v1/documents/{$code}", [
             'event_date' => now()->subDays(2)->toDateString(),
             'municipality_id' => Municipality::where('name', 'Viana')->value('id'),
             'neighbourhood' => 'Zango',
-            'fields' => ['nome' => $nome, 'numero' => self::NUMERO],
+            'fields' => ['nome' => $nome, 'numero' => $free],
         ])->assertOk();
 
         Document::where('public_code', $code)->update(['status' => $status, 'published_at' => $status === 'publicado' ? now() : null]);
@@ -418,6 +420,8 @@ class NotificationsTest extends TestCase
 
     public function test_achado_que_fica_em_verificacao_avisa_a_equipa_que_analisa(): void
     {
+        config(['ocr.review_unrecognised_type' => true]);
+
         $reviewer = $this->staff(['analisar_documentos']);
         $notReviewer = $this->staff(['validar_pedidos']);
         $finder = $this->citizen();
